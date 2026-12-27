@@ -12,8 +12,7 @@ import type {
   PlayerCatalogItem,
   PredictionBucket,
   PredictionRecord,
-  RankingPlayerRow,
-  RankingTeamRow,
+  RankingsPayload,
   SimulatorStatus,
   UserPreferencesRecord,
   UserProfile,
@@ -38,7 +37,7 @@ async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (inMemoryToken) {
     headers.set('Authorization', `Bearer ${inMemoryToken}`);
   }
-  const res = await fetch(path, { ...init, headers });
+  const res = await fetch(path, { ...init, headers, credentials: 'include' });
   const data = (await res.json().catch(() => ({}))) as T & { error?: string };
   if (!res.ok) {
     const err = new Error(data?.error || `Request failed (${res.status})`) as Error & {
@@ -71,7 +70,11 @@ export const api = {
       body: JSON.stringify({ idToken }),
     }),
 
+  session: () => apiRequest<{ user: UserProfile | null }>('/api/auth/session'),
+
   me: () => apiRequest<{ user: UserProfile }>('/api/auth/me'),
+
+  logout: () => apiRequest<{ ok: boolean }>('/api/auth/logout', { method: 'POST' }),
 
   adminStatus: () =>
     apiRequest<{ envPasscodeConfigured: boolean; claimedHashExists: boolean }>(
@@ -138,13 +141,7 @@ export const api = {
       { method: 'POST', body: JSON.stringify({ question }) },
     ),
 
-  rankings: () =>
-    apiRequest<{
-      sourceLabel: string;
-      teams: Record<'T20' | 'ODI' | 'Test', RankingTeamRow[]>;
-      batters: RankingPlayerRow[];
-      bowlers: RankingPlayerRow[];
-    }>('/api/rankings'),
+  rankings: () => apiRequest<RankingsPayload>('/api/rankings'),
 
   simulate: (
     matchId: string,

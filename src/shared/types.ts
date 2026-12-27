@@ -260,6 +260,13 @@ export interface RankingPlayerRow {
   rating: number;
 }
 
+export interface RankingsPayload {
+  sourceLabel: string;
+  teams: Record<'T20' | 'ODI' | 'Test', RankingTeamRow[]>;
+  batters: Record<'T20' | 'ODI' | 'Test', RankingPlayerRow[]>;
+  bowlers: Record<'T20' | 'ODI' | 'Test', RankingPlayerRow[]>;
+}
+
 export interface SimulatorStatus {
   enabled: boolean;
   running: boolean;

@@ -62,8 +62,15 @@ export function LiveMatchCentre({
     id: number;
   } | null>(null);
 
-  // Notifications
-  const [wicketAlerts, setWicketAlerts] = useState(false);
+  // Notifications (works for guests & signed-in users, with in-app fallback inside iframes/blocked browsers)
+  const [wicketAlerts, setWicketAlerts] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('krikbuzz-wicket-alerts') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [alertNotice, setAlertNotice] = useState<string | null>(null);
 
   // Predictions state
   const [predBucket, setPredBucket] = useState<PredictionBucket>('6-10');
@@ -96,14 +103,17 @@ export function LiveMatchCentre({
           detail: `${ball.dismissedBatter ?? ball.batter} out (${ball.wicketType?.replace('_', ' ') ?? 'out'})`,
           id: Date.now(),
         });
-        if (wicketAlerts && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-          try {
-            new Notification('Krikbuzz Live · WICKET!', {
-              body: `${ball.dismissedBatter ?? ball.batter} dismissed. ${ball.teamRunsAfter}/${ball.teamWicketsAfter} (${ball.overLabel})`,
-            });
-          } catch {
-            // ignore notification errors
+        if (wicketAlerts) {
+          if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+            try {
+              new Notification('Krikbuzz Live · WICKET!', {
+                body: `${ball.dismissedBatter ?? ball.batter} dismissed. ${ball.teamRunsAfter}/${ball.teamWicketsAfter} (${ball.overLabel})`,
+              });
+            } catch {
+              // ignore notification errors; in-app burst banner already shown
+            }
           }
+          setAlertNotice(`Wicket alert: ${ball.dismissedBatter ?? ball.batter} out (${ball.teamRunsAfter}/${ball.teamWicketsAfter})`);
         }
       } else if (ball.milestone) {
         setEventBanner({
@@ -221,9 +231,25 @@ export function LiveMatchCentre({
     !loading && Boolean(snapshot),
     {
       onSnapshot: (nextSnap) => {
-        setSnapshot(nextSnap);
+        let shouldRefetchBalls = false;
+        setSnapshot((prev) => {
+          if (prev && nextSnap.lastSeq < prev.lastSeq) {
+            shouldRefetchBalls = true;
+          }
+          return nextSnap;
+        });
+        setScorecardInnings(nextSnap.currentInnings);
         onSnapshotChange(nextSnap);
         setOfflineFallback(false);
+        if (shouldRefetchBalls) {
+          void api
+            .getMatchDetail(matchId)
+            .then((detail) => {
+              setBalls(detail.balls);
+              if (detail.match.snapshot) setSnapshot(detail.match.snapshot);
+            })
+            .catch(() => undefined);
+        }
       },
       onBall: (ball, nextSnap, replayed) => {
         let updatedBalls: BallRecord[] = [];
@@ -236,10 +262,13 @@ export function LiveMatchCentre({
           return updatedBalls;
         });
         if (nextSnap) {
-          setSnapshot(nextSnap);
-          if (snapshot && snapshot.currentInnings !== nextSnap.currentInnings) {
-            setScorecardInnings(nextSnap.currentInnings);
-          }
+          setSnapshot((prev) => {
+            if (prev && prev.currentInnings !== nextSnap.currentInnings) {
+              setScorecardInnings(nextSnap.currentInnings);
+            }
+            if (prev && nextSnap.lastSeq < prev.lastSeq) return prev;
+            return nextSnap;
+          });
           onSnapshotChange(nextSnap);
           try {
             localStorage.setItem(
@@ -299,15 +328,48 @@ export function LiveMatchCentre({
   const toggleWicketAlerts = async () => {
     if (wicketAlerts) {
       setWicketAlerts(false);
+      try {
+        localStorage.removeItem('krikbuzz-wicket-alerts');
+      } catch {
+        // ignore
+      }
+      setAlertNotice('Wicket alerts turned off.');
+      window.setTimeout(() => setAlertNotice(null), 2600);
       return;
     }
-    if (typeof Notification === 'undefined') return;
-    if (Notification.permission === 'granted') {
-      setWicketAlerts(true);
-    } else {
-      const perm = await Notification.requestPermission();
-      setWicketAlerts(perm === 'granted');
+
+    let browserGranted = false;
+    let denied = false;
+    if (typeof Notification !== 'undefined') {
+      if (Notification.permission === 'granted') {
+        browserGranted = true;
+      } else if (Notification.permission === 'denied') {
+        denied = true;
+      } else {
+        try {
+          const perm = await Notification.requestPermission();
+          browserGranted = perm === 'granted';
+          denied = perm === 'denied';
+        } catch {
+          // Embedded iframe may disallow browser notification prompt; use in-app alerts
+        }
+      }
     }
+
+    setWicketAlerts(true);
+    try {
+      localStorage.setItem('krikbuzz-wicket-alerts', '1');
+    } catch {
+      // ignore
+    }
+    setAlertNotice(
+      browserGranted
+        ? 'Wicket alerts enabled (browser + in-app).'
+        : denied
+          ? 'In-app wicket alerts enabled (browser notifications blocked in settings).'
+          : 'In-app wicket alerts enabled for this match.',
+    );
+    window.setTimeout(() => setAlertNotice(null), 3500);
   };
 
   const activeInn = snapshot?.innings[snapshot.currentInnings - 1] ?? null;
@@ -539,6 +601,16 @@ export function LiveMatchCentre({
         </div>
       )}
 
+      {alertNotice && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="rounded-lg border border-[#3B82F6]/30 dark:border-[#F5D565]/35 bg-[#3B82F6]/10 dark:bg-[#F5D565]/10 px-4 py-2 text-xs font-medium text-[#19144A] dark:text-[#F5D565]"
+        >
+          {alertNotice}
+        </div>
+      )}
+
       {/* Primary Scoreboard Banner */}
       <section className="rounded-3xl border-2 border-[#19144A]/15 dark:border-[#F5D565]/30 bg-white dark:bg-[#231C5E] overflow-hidden shadow-[0_18px_45px_-20px_rgba(22,18,66,0.5)]">
         <div className="px-5 sm:px-7 py-3 border-b border-[#19144A]/10 dark:border-[#F5D565]/20 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600 dark:text-[#DDD6FE]/85">
@@ -618,10 +690,19 @@ export function LiveMatchCentre({
               {snapshot.target !== null && (
                 <>
                   <span>Target {snapshot.target}</span>
-                  <span>
-                    Need {snapshot.runsNeeded} off {snapshot.ballsRemaining}b
-                  </span>
-                  <span>RRR {snapshot.requiredRunRate?.toFixed(2) ?? '0.00'}</span>
+                  {snapshot.status !== 'completed' &&
+                    snapshot.runsNeeded !== null &&
+                    snapshot.runsNeeded > 0 &&
+                    snapshot.ballsRemaining !== null &&
+                    snapshot.ballsRemaining > 0 && (
+                      <>
+                        <span>
+                          Need {snapshot.runsNeeded} run{snapshot.runsNeeded === 1 ? '' : 's'} off{' '}
+                          {snapshot.ballsRemaining}b
+                        </span>
+                        <span>RRR {snapshot.requiredRunRate?.toFixed(2) ?? '0.00'}</span>
+                      </>
+                    )}
                 </>
               )}
               {snapshot.resultSummary && (
@@ -713,15 +794,15 @@ export function LiveMatchCentre({
           <div
             role="tablist"
             aria-label="Match centre sections"
-            className="flex items-center gap-1 p-1 rounded-xl bg-slate-200/70 dark:bg-slate-900 overflow-x-auto"
+            className="grid grid-cols-5 gap-1 p-1 rounded-xl bg-slate-200/70 dark:bg-slate-900"
           >
             {(
               [
-                { id: 'commentary', label: 'Commentary' },
-                { id: 'scorecard', label: 'Scorecard' },
-                { id: 'graphs', label: 'Graphs' },
-                { id: 'predictions', label: 'Predictions' },
-                { id: 'chat', label: 'Fan Chat' },
+                { id: 'commentary', label: 'Commentary', shortLabel: 'Comm' },
+                { id: 'scorecard', label: 'Scorecard', shortLabel: 'Score' },
+                { id: 'graphs', label: 'Graphs', shortLabel: 'Graphs' },
+                { id: 'predictions', label: 'Predictions', shortLabel: 'Predict' },
+                { id: 'chat', label: 'Fan Chat', shortLabel: 'Chat' },
               ] as const
             ).map((t) => (
               <button
@@ -730,13 +811,14 @@ export function LiveMatchCentre({
                 type="button"
                 aria-selected={activeTab === t.id}
                 onClick={() => setActiveTab(t.id)}
-                className={`px-3 sm:px-4 py-2 text-[11px] sm:text-sm font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`px-1 sm:px-3 py-2 text-[11px] sm:text-sm font-semibold rounded-lg transition-colors whitespace-nowrap text-center cursor-pointer ${
                   activeTab === t.id
                     ? 'bg-white dark:bg-[#111827] text-slate-900 dark:text-white shadow-sm'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
-                {t.label}
+                <span className="sm:hidden">{t.shortLabel}</span>
+                <span className="hidden sm:inline">{t.label}</span>
               </button>
             ))}
           </div>

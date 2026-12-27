@@ -6,7 +6,6 @@ import fs from 'node:fs';
 import express from 'express';
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { createServer as createViteServer } from 'vite';
 import { db } from './src/db/index.ts';
 import {
   auditLogs,
@@ -38,12 +37,14 @@ import {
   recordLeagueMatchResult,
 } from './src/server/leagueService.ts';
 import {
+  clearAuthCookie,
   hashPassword,
   isAdminClaimAvailable,
   optionalAuth,
   requireAdmin,
   requireAuth,
   resolveUserFromToken,
+  setAuthCookie,
   signToken,
   toUserProfile,
   verifyOrClaimAdminPasscode,
@@ -184,6 +185,7 @@ async function bootstrapServer() {
 
       const profile = toUserProfile(created);
       const token = signToken(profile);
+      setAuthCookie(req, res, token);
       await logAudit(String(profile.id), profile.name, 'auth.signup', profile.email);
       res.status(201).json({ token, user: profile });
     } catch (error) {
@@ -220,6 +222,7 @@ async function bootstrapServer() {
       }
       const profile = toUserProfile(row);
       const token = signToken(profile);
+      setAuthCookie(req, res, token);
       res.json({ token, user: profile });
     } catch (error) {
       console.error('Login error:', error);
@@ -239,7 +242,17 @@ async function bootstrapServer() {
       return;
     }
     const token = signToken(profile);
+    setAuthCookie(req, res, token);
     res.json({ token, user: profile });
+  });
+
+  app.post('/api/auth/logout', (req, res) => {
+    clearAuthCookie(req, res);
+    res.json({ ok: true });
+  });
+
+  app.get('/api/auth/session', optionalAuth, (req: AuthenticatedRequest, res) => {
+    res.json({ user: req.user ?? null });
   });
 
   app.get('/api/auth/me', requireAuth, (req: AuthenticatedRequest, res) => {
@@ -270,6 +283,7 @@ async function bootstrapServer() {
         .returning();
       const profile = toUserProfile(updated);
       const token = signToken(profile);
+      setAuthCookie(req, res, token);
       await logAudit(String(profile.id), profile.name, 'admin.claim', profile.email, {
         mode: check.mode,
       });
@@ -1171,6 +1185,7 @@ async function bootstrapServer() {
   });
 
   if (!isProduction) {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true, hmr: false },
       appType: 'spa',

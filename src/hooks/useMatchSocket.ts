@@ -81,11 +81,17 @@ export function useMatchSocket(
 
           if (type === 'connected') {
             if (data['snapshot']) {
-              h.onSnapshot?.(data['snapshot'] as MatchSnapshotState);
+              const snap = data['snapshot'] as MatchSnapshotState;
+              if (typeof snap.lastSeq === 'number') {
+                lastSeqRef.current = snap.lastSeq;
+              }
+              h.onSnapshot?.(snap);
             }
             if (typeof data['activeClients'] === 'number') {
               setActiveClients(data['activeClients']);
             }
+          } else if (type === 'presence' && typeof data['activeClients'] === 'number') {
+            setActiveClients(data['activeClients']);
           } else if (type === 'ball' && data['ball']) {
             const ball = data['ball'] as BallRecord;
             if (typeof ball.seq === 'number' && ball.seq > lastSeqRef.current) {

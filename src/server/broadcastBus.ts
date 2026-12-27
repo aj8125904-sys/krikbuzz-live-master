@@ -15,6 +15,7 @@ export interface RealtimeEnvelope {
     | 'innings_summary'
     | 'simulator_status'
     | 'match_reset'
+    | 'presence'
     | 'auction_update'
     | 'auction_hammer'
     | 'error';
@@ -124,6 +125,7 @@ export class MatchWebSocketHub {
         const dispose = this.unsubs.get(ws);
         if (dispose) dispose();
         this.unsubs.delete(ws);
+        this.broadcastPresence(matchId);
       });
 
       ws.on('error', () => {
@@ -132,18 +134,37 @@ export class MatchWebSocketHub {
 
       try {
         const isAuctionChannel = matchId.startsWith('auction:');
-        const snapshot = isAuctionChannel ? null : await replayProvider.getSnapshot(matchId);
+        const snapshot = (isAuctionChannel
+          ? null
+          : await replayProvider.getSnapshot(matchId)) as { lastSeq?: number } | null;
+
+        // If client had a higher seq than current DB snapshot (e.g., cached pre-reset seq),
+        // reset replay cursor so the client catches up cleanly instead of dropping new balls.
+        let effectiveSinceSeq = sinceSeq;
+        if (
+          !isAuctionChannel &&
+          snapshot &&
+          typeof snapshot.lastSeq === 'number' &&
+          effectiveSinceSeq !== null &&
+          effectiveSinceSeq > snapshot.lastSeq
+        ) {
+          effectiveSinceSeq = 0;
+          lastSentSeq = -1;
+        }
+
+        const currentCount = this.getMatchClientCount(matchId);
         this.safeSend(ws, {
           type: 'connected',
           matchId,
           occurredAt: new Date().toISOString(),
           snapshot,
-          activeClients: this.getMatchClientCount(matchId),
+          activeClients: currentCount,
         });
+        this.broadcastPresence(matchId);
 
         // Replay missed balls strictly in ascending seq order before live events
-        if (!isAuctionChannel && sinceSeq !== null) {
-          const missed = await replayProvider.getBallsSince(matchId, sinceSeq);
+        if (!isAuctionChannel && effectiveSinceSeq !== null) {
+          const missed = await replayProvider.getBallsSince(matchId, effectiveSinceSeq);
           for (const ball of missed) {
             if (ball.seq > lastSentSeq) {
               lastSentSeq = ball.seq;
@@ -180,10 +201,12 @@ export class MatchWebSocketHub {
     });
 
     this.heartbeatTimer = setInterval(() => {
+      const affected = new Set<string>();
       for (const meta of this.clients) {
         if (!meta.isAlive) {
           meta.ws.terminate();
           this.clients.delete(meta);
+          affected.add(meta.matchId);
           continue;
         }
         meta.isAlive = false;
@@ -191,7 +214,12 @@ export class MatchWebSocketHub {
           meta.ws.ping();
         } catch {
           meta.ws.terminate();
+          this.clients.delete(meta);
+          affected.add(meta.matchId);
         }
+      }
+      for (const mId of affected) {
+        this.broadcastPresence(mId);
       }
     }, 25_000);
   }
@@ -204,6 +232,21 @@ export class MatchWebSocketHub {
       }
     }
     return count;
+  }
+
+  broadcastPresence(matchId: string): void {
+    const activeClients = this.getMatchClientCount(matchId);
+    const envelope: RealtimeEnvelope = {
+      type: 'presence',
+      matchId,
+      occurredAt: new Date().toISOString(),
+      activeClients,
+    };
+    for (const meta of this.clients) {
+      if (meta.matchId === matchId && meta.ws.readyState === WebSocket.OPEN) {
+        this.safeSend(meta.ws, envelope);
+      }
+    }
   }
 
   getTotalClients(): number {

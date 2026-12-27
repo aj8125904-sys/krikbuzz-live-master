@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { X } from 'lucide-react';
+import { useDialogA11y } from '../hooks/useDialogA11y';
 import { api, setAuthToken } from '../lib/api';
 import { signInWithGooglePopup } from '../lib/firebase';
 import type { UserProfile } from '../shared/types';
@@ -17,6 +18,7 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const dialogRef = useDialogA11y(open, onClose);
 
   if (!open) return null;
 
@@ -66,11 +68,17 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
   return (
     <div
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm p-0 sm:p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="auth-modal-title"
+      onClick={onClose}
     >
-      <div className="w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] p-6 shadow-2xl animate-fade-slide">
+      <div
+        ref={dialogRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="auth-modal-title"
+        onClick={(e) => e.stopPropagation()}
+        className="w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] p-6 shadow-2xl animate-fade-slide outline-none"
+      >
         <div className="flex items-start justify-between gap-4 mb-5">
           <div>
             <h2
@@ -85,9 +93,10 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
           </div>
           <button
             type="button"
+            data-dialog-initial-focus
             onClick={onClose}
             aria-label="Close sign in dialog"
-            className="min-h-[40px] min-w-[40px] rounded-lg flex items-center justify-center text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            className="min-h-[40px] min-w-[40px] rounded-lg flex items-center justify-center text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   ArrowRight,
   CalendarDays,
@@ -9,6 +9,7 @@ import {
   Radio,
   Trophy,
 } from 'lucide-react';
+import { FixtureDetailModal } from './FixtureDetailModal';
 import type { MatchListItem, RankingTeamRow } from '../shared/types';
 import type { AppViewName } from './MoodIndigoMenu';
 
@@ -120,6 +121,9 @@ export function LandingView({
   onNavigate,
 }: LandingViewProps) {
   const [slideIdx, setSlideIdx] = useState(0);
+  const [selectedFixture, setSelectedFixture] = useState<MatchListItem | null>(null);
+  const dragStartXRef = useRef<number | null>(null);
+  const didDragRef = useRef(false);
   const demoMatch = matches.find((m) => m.id === 'demo') ?? matches[0];
   const demoSnap = demoMatch?.snapshot;
   const demoInn = demoSnap ? demoSnap.innings[demoSnap.currentInnings - 1] : null;
@@ -128,6 +132,38 @@ export function LandingView({
 
   const prevSlide = () => setSlideIdx((i) => (i - 1 + SHOWCASE_SLIDES.length) % SHOWCASE_SLIDES.length);
   const nextSlide = () => setSlideIdx((i) => (i + 1) % SHOWCASE_SLIDES.length);
+
+  const handleCarouselPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    dragStartXRef.current = e.clientX;
+    didDragRef.current = false;
+  };
+
+  const handleCarouselPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (dragStartXRef.current === null) return;
+    if (Math.abs(e.clientX - dragStartXRef.current) > 10) {
+      didDragRef.current = true;
+    }
+  };
+
+  const handleCarouselPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (dragStartXRef.current === null) return;
+    const dx = e.clientX - dragStartXRef.current;
+    dragStartXRef.current = null;
+    if (Math.abs(dx) > 45) {
+      didDragRef.current = true;
+      if (dx < 0) nextSlide();
+      else prevSlide();
+      window.setTimeout(() => {
+        didDragRef.current = false;
+      }, 80);
+    } else if (!didDragRef.current) {
+      didDragRef.current = false;
+    } else {
+      window.setTimeout(() => {
+        didDragRef.current = false;
+      }, 80);
+    }
+  };
 
   return (
     <div className="space-y-14 pb-20 animate-fade-slide">
@@ -260,7 +296,14 @@ export function LandingView({
         </div>
 
         {/* 3-Card Perspective Carousel Row */}
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
+        <div
+          className="grid grid-cols-1 md:grid-cols-12 gap-5 items-center select-none touch-pan-y cursor-grab active:cursor-grabbing"
+          onPointerDown={handleCarouselPointerDown}
+          onPointerMove={handleCarouselPointerMove}
+          onPointerUp={handleCarouselPointerUp}
+          onPointerCancel={handleCarouselPointerUp}
+          onDragStart={(e) => e.preventDefault()}
+        >
           {[-1, 0, 1].map((offset) => {
             const idx = (slideIdx + offset + SHOWCASE_SLIDES.length) % SHOWCASE_SLIDES.length;
             const slide = SHOWCASE_SLIDES[idx];
@@ -269,7 +312,16 @@ export function LandingView({
               <button
                 key={`${slide.id}-${offset}`}
                 type="button"
-                onClick={() => (isCenter ? onNavigate(slide.target) : setSlideIdx(idx))}
+                draggable={false}
+                onClick={(e) => {
+                  if (didDragRef.current) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    return;
+                  }
+                  if (isCenter) onNavigate(slide.target);
+                  else setSlideIdx(idx);
+                }}
                 className={`text-left rounded-3xl p-3 sm:p-4 transition-all duration-300 cursor-pointer ${slide.frameBg} ${
                   isCenter
                     ? 'md:col-span-6 scale-100 ring-4 ring-[#F5D565]/65 shadow-[0_24px_50px_-18px_rgba(22,18,66,0.65)] z-10'
@@ -280,7 +332,7 @@ export function LandingView({
                   <ImageWithFallback
                     src={slide.image}
                     alt={slide.title}
-                    className="w-full h-full object-cover hover:scale-105 transition-transform duration-500"
+                    className="w-full h-full object-cover hover:scale-105 transition-transform duration-500 pointer-events-none"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-[#161242]/80 via-transparent to-transparent" />
                   <span className="absolute bottom-3 left-3 font-mono text-[10px] font-bold uppercase tracking-widest text-[#F5D565]">
@@ -350,7 +402,7 @@ export function LandingView({
               <button
                 key={m.id}
                 type="button"
-                onClick={() => (m.snapshot ? onOpenMatch(m.id) : onNavigate('fixtures'))}
+                onClick={() => (m.snapshot ? onOpenMatch(m.id) : setSelectedFixture(m))}
                 className="w-full text-left mi-card mi-card-hover rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4 cursor-pointer"
               >
                 <div className="space-y-1 min-w-0">
@@ -434,6 +486,13 @@ export function LandingView({
           </div>
         </div>
       </section>
+
+      <FixtureDetailModal
+        fixture={selectedFixture}
+        onClose={() => setSelectedFixture(null)}
+        onOpenMatch={onOpenMatch}
+        onPlay3D={() => onNavigate('game')}
+      />
     </div>
   );
 }

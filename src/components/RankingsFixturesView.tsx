@@ -1,16 +1,13 @@
 import { useState } from 'react';
-import type { MatchListItem, RankingPlayerRow, RankingTeamRow } from '../shared/types';
+import { FixtureDetailModal } from './FixtureDetailModal';
+import type { MatchListItem, RankingsPayload } from '../shared/types';
 
 interface RankingsFixturesViewProps {
   mode: 'fixtures' | 'rankings';
   matches: MatchListItem[];
-  rankings: {
-    sourceLabel: string;
-    teams: Record<'T20' | 'ODI' | 'Test', RankingTeamRow[]>;
-    batters: RankingPlayerRow[];
-    bowlers: RankingPlayerRow[];
-  } | null;
+  rankings: RankingsPayload | null;
   onOpenMatch: (matchId: string) => void;
+  onPlay3D?: () => void;
 }
 
 export function RankingsFixturesView({
@@ -18,9 +15,11 @@ export function RankingsFixturesView({
   matches,
   rankings,
   onOpenMatch,
+  onPlay3D,
 }: RankingsFixturesViewProps) {
   const [formatFilter, setFormatFilter] = useState<'T20' | 'ODI' | 'Test'>('T20');
   const [fixtureFilter, setFixtureFilter] = useState<'all' | 'live' | 'upcoming' | 'completed'>('all');
+  const [selectedFixture, setSelectedFixture] = useState<MatchListItem | null>(null);
 
   if (mode === 'fixtures') {
     const filtered = matches.filter((m) => fixtureFilter === 'all' || m.status === fixtureFilter);
@@ -65,12 +64,8 @@ export function RankingsFixturesView({
                 <button
                   key={m.id}
                   type="button"
-                  onClick={() => (m.snapshot ? onOpenMatch(m.id) : undefined)}
-                  className={`text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] p-5 transition-colors ${
-                    m.snapshot
-                      ? 'hover:border-[#3B82F6] cursor-pointer'
-                      : 'cursor-default opacity-90'
-                  }`}
+                  onClick={() => (m.snapshot ? onOpenMatch(m.id) : setSelectedFixture(m))}
+                  className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] p-5 transition-colors hover:border-[#3B82F6] cursor-pointer"
                 >
                   <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400 mb-2">
                     <span>
@@ -107,8 +102,8 @@ export function RankingsFixturesView({
                             minute: '2-digit',
                           })}`}
                       </span>
-                      <span className="font-mono text-[10px] uppercase shrink-0 text-slate-400">
-                        {m.status === 'upcoming' ? 'Preview' : 'Archived'}
+                      <span className="font-mono text-[10px] uppercase shrink-0 text-[#3B82F6] dark:text-[#F5D565] font-bold">
+                        {m.status === 'upcoming' ? 'Details →' : 'Summary →'}
                       </span>
                     </div>
                   )}
@@ -117,6 +112,13 @@ export function RankingsFixturesView({
             })}
           </div>
         )}
+
+        <FixtureDetailModal
+          fixture={selectedFixture}
+          onClose={() => setSelectedFixture(null)}
+          onOpenMatch={onOpenMatch}
+          onPlay3D={onPlay3D}
+        />
       </div>
     );
   }
@@ -196,13 +198,13 @@ export function RankingsFixturesView({
             <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] overflow-hidden">
               <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800">
                 <h2 className="font-display text-xl font-bold text-slate-900 dark:text-white">
-                  Leading Batters (Sample)
+                  Leading {formatFilter} Batters (Sample)
                 </h2>
               </div>
               <table className="w-full text-sm">
                 <tbody className="divide-y divide-slate-200/70 dark:divide-slate-800/70">
-                  {rankings.batters.map((p) => (
-                    <tr key={p.name}>
+                  {rankings.batters[formatFilter].map((p) => (
+                    <tr key={`${formatFilter}-bat-${p.name}`}>
                       <td className="px-5 py-3 font-mono tabular-nums text-slate-500 w-12">{p.rank}</td>
                       <td className="px-5 py-3">
                         <p className="font-medium text-slate-900 dark:text-white">{p.name}</p>
@@ -220,13 +222,13 @@ export function RankingsFixturesView({
             <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] overflow-hidden">
               <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800">
                 <h2 className="font-display text-xl font-bold text-slate-900 dark:text-white">
-                  Leading Bowlers (Sample)
+                  Leading {formatFilter} Bowlers (Sample)
                 </h2>
               </div>
               <table className="w-full text-sm">
                 <tbody className="divide-y divide-slate-200/70 dark:divide-slate-800/70">
-                  {rankings.bowlers.map((p) => (
-                    <tr key={p.name}>
+                  {rankings.bowlers[formatFilter].map((p) => (
+                    <tr key={`${formatFilter}-bowl-${p.name}`}>
                       <td className="px-5 py-3 font-mono tabular-nums text-slate-500 w-12">{p.rank}</td>
                       <td className="px-5 py-3">
                         <p className="font-medium text-slate-900 dark:text-white">{p.name}</p>

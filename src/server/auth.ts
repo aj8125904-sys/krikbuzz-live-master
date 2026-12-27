@@ -173,17 +173,106 @@ export async function resolveUserFromToken(token: string): Promise<UserProfile |
   }
 }
 
+export const AUTH_COOKIE_NAME = 'krikbuzz_session';
+
+function parseCookies(cookieHeader: string | undefined): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!cookieHeader) return out;
+  for (const part of cookieHeader.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx === -1) continue;
+    const key = part.slice(0, idx).trim();
+    const val = part.slice(idx + 1).trim();
+    if (!key) continue;
+    try {
+      out[key] = decodeURIComponent(val);
+    } catch {
+      out[key] = val;
+    }
+  }
+  return out;
+}
+
+function isHttpsRequest(req: Request): boolean {
+  const forwarded = req.headers['x-forwarded-proto'];
+  if (typeof forwarded === 'string') {
+    return forwarded.split(',')[0].trim() === 'https';
+  }
+  return req.secure;
+}
+
+export function setAuthCookie(req: Request, res: Response, token: string): void {
+  const secure = isHttpsRequest(req);
+  const maxAge = 60 * 60 * 24 * 7; // 7 days
+  const parts = [
+    `${AUTH_COOKIE_NAME}=${encodeURIComponent(token)}`,
+    'Path=/',
+    `Max-Age=${maxAge}`,
+    'HttpOnly',
+    secure ? 'SameSite=None' : 'SameSite=Lax',
+  ];
+  if (secure) {
+    parts.push('Secure', 'Partitioned');
+  }
+  res.append('Set-Cookie', parts.join('; '));
+}
+
+export function clearAuthCookie(req: Request, res: Response): void {
+  const secure = isHttpsRequest(req);
+  const parts = [
+    `${AUTH_COOKIE_NAME}=`,
+    'Path=/',
+    'Max-Age=0',
+    'HttpOnly',
+    secure ? 'SameSite=None' : 'SameSite=Lax',
+  ];
+  if (secure) {
+    parts.push('Secure', 'Partitioned');
+  }
+  res.append('Set-Cookie', parts.join('; '));
+}
+
+function extractRequestToken(req: Request): { token: string | null; fromCookie: boolean } {
+  const header = req.headers.authorization;
+  if (header?.startsWith('Bearer ')) {
+    const bearer = header.slice('Bearer '.length).trim();
+    if (bearer) return { token: bearer, fromCookie: false };
+  }
+  const cookies = parseCookies(req.headers.cookie);
+  const cookieToken = cookies[AUTH_COOKIE_NAME]?.trim();
+  if (cookieToken) return { token: cookieToken, fromCookie: true };
+  return { token: null, fromCookie: false };
+}
+
+function isSafeCookieMutationOrigin(req: Request): boolean {
+  const method = req.method.toUpperCase();
+  if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return true;
+  if (req.headers['x-requested-with']) return true;
+  const origin = req.headers.origin;
+  if (!origin) return true;
+  try {
+    const originHost = new URL(origin).host.toLowerCase();
+    const expectedHost = (
+      (typeof req.headers['x-forwarded-host'] === 'string'
+        ? req.headers['x-forwarded-host'].split(',')[0].trim()
+        : undefined) ??
+      req.headers.host ??
+      ''
+    ).toLowerCase();
+    return Boolean(expectedHost && originHost === expectedHost);
+  } catch {
+    return false;
+  }
+}
+
 export async function optionalAuth(
   req: AuthenticatedRequest,
   _res: Response,
   next: NextFunction,
 ): Promise<void> {
-  const header = req.headers.authorization;
-  if (header?.startsWith('Bearer ')) {
-    const token = header.slice('Bearer '.length).trim();
-    if (token) {
-      req.user = (await resolveUserFromToken(token)) ?? undefined;
-    }
+  const { token, fromCookie } = extractRequestToken(req);
+  if (token && (!fromCookie || isSafeCookieMutationOrigin(req))) {
+    req.user = (await resolveUserFromToken(token)) ?? undefined;
   }
   next();
 }
@@ -193,14 +282,13 @@ export async function requireAuth(
   res: Response,
   next: NextFunction,
 ): Promise<void> {
-  const header = req.headers.authorization;
-  if (!header || !header.startsWith('Bearer ')) {
+  const { token, fromCookie } = extractRequestToken(req);
+  if (!token) {
     res.status(401).json({ error: 'Authentication required. Please sign in.' });
     return;
   }
-  const token = header.slice('Bearer '.length).trim();
-  if (!token) {
-    res.status(401).json({ error: 'Authentication token is empty.' });
+  if (fromCookie && !isSafeCookieMutationOrigin(req)) {
+    res.status(403).json({ error: 'Cross-site request rejected.' });
     return;
   }
   const user = await resolveUserFromToken(token);

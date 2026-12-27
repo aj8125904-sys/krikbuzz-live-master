@@ -454,15 +454,45 @@ function pitchCoordFromGrid(line: PitchLine, length: PitchLength): { x: number; 
   return { x, z };
 }
 
+const STORAGE_KEY_3D_MATCH = 'krikbuzz-3d-match-v1';
+
+interface Persisted3DState {
+  selectedLeagueId: string;
+  playMode: PlayMode;
+  oversLimit: number;
+  pitchType: PitchType;
+  difficulty: Difficulty;
+  myTeamKey: string;
+  oppTeamKey: string;
+  activeConfig: MatchConfig;
+  matchState: MatchSnapshotLocal;
+  wagonSpokes: WagonSpoke[];
+  ballLog: BallLogItem[];
+}
+
+function readPersisted3DMatch(): Persisted3DState | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY_3D_MATCH);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<Persisted3DState>;
+    if (!parsed.activeConfig || !parsed.matchState) return null;
+    return parsed as Persisted3DState;
+  } catch {
+    return null;
+  }
+}
+
 export function CricketStadium3D({
   user,
   auctionSquad,
   onRequestSignIn,
 }: CricketStadium3DProps) {
+  const [persisted] = useState<Persisted3DState | null>(() => readPersisted3DMatch());
   const [arenaTab, setArenaTab] = useState<ArenaSubTab>('play');
   const [leagues, setLeagues] = useState<LeagueRecord[]>([]);
   const [playersCatalog, setPlayersCatalog] = useState<PlayerCatalogItem[]>([]);
-  const [selectedLeagueId, setSelectedLeagueId] = useState('premier-t20');
+  const [selectedLeagueId, setSelectedLeagueId] = useState(persisted?.selectedLeagueId ?? 'premier-t20');
   const [leagueTeams, setLeagueTeams] = useState<CustomTeamRecord[]>([]);
   const [standings, setStandings] = useState<LeagueStandingRecord[]>([]);
   const [loadingLeague, setLoadingLeague] = useState(false);
@@ -473,52 +503,56 @@ export function CricketStadium3D({
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>('broadcast');
 
   // Pre-match config controls
-  const [playMode, setPlayMode] = useState<PlayMode>('bat_chase');
-  const [oversLimit, setOversLimit] = useState<number>(2);
-  const [pitchType, setPitchType] = useState<PitchType>('flat');
-  const [difficulty, setDifficulty] = useState<Difficulty>('pro');
-  const [myTeamKey, setMyTeamKey] = useState<string>('');
-  const [oppTeamKey, setOppTeamKey] = useState<string>('');
+  const [playMode, setPlayMode] = useState<PlayMode>(persisted?.playMode ?? 'bat_chase');
+  const [oversLimit, setOversLimit] = useState<number>(persisted?.oversLimit ?? 2);
+  const [pitchType, setPitchType] = useState<PitchType>(persisted?.pitchType ?? 'flat');
+  const [difficulty, setDifficulty] = useState<Difficulty>(persisted?.difficulty ?? 'pro');
+  const [myTeamKey, setMyTeamKey] = useState<string>(persisted?.myTeamKey ?? '');
+  const [oppTeamKey, setOppTeamKey] = useState<string>(persisted?.oppTeamKey ?? '');
   const [tossBanner, setTossBanner] = useState<string | null>(null);
 
   // Live Match state
-  const [activeConfig, setActiveConfig] = useState<MatchConfig>({
-    leagueId: 'premier-t20',
-    mode: 'bat_chase',
-    oversLimit: 2,
-    pitchType: 'flat',
-    difficulty: 'pro',
-    battingTeam: {
-      name: 'Mumbai Mavericks',
-      short: 'MUM',
-      color: '#2563EB',
-      players: ['Aarav Sharma', 'Ishaan Verma', 'Rohan Kulkarni', 'Kabir Nair', 'Devansh Patel', 'Arjun Menon'],
+  const [activeConfig, setActiveConfig] = useState<MatchConfig>(
+    persisted?.activeConfig ?? {
+      leagueId: 'premier-t20',
+      mode: 'bat_chase',
+      oversLimit: 2,
+      pitchType: 'flat',
+      difficulty: 'pro',
+      battingTeam: {
+        name: 'Mumbai Mavericks',
+        short: 'MUM',
+        color: '#2563EB',
+        players: ['Aarav Sharma', 'Ishaan Verma', 'Rohan Kulkarni', 'Kabir Nair', 'Devansh Patel', 'Arjun Menon'],
+      },
+      bowlingTeam: {
+        name: 'Bengaluru Strikers',
+        short: 'BLR',
+        color: '#E11D48',
+        players: ['Siddharth Reddy', 'Karan Malhotra', 'Vikram Shetty', 'Deepak Chawla', 'Rishabh Tiwari', 'Cameron Blake'],
+      },
+      target: 28,
     },
-    bowlingTeam: {
-      name: 'Bengaluru Strikers',
-      short: 'BLR',
-      color: '#E11D48',
-      players: ['Siddharth Reddy', 'Karan Malhotra', 'Vikram Shetty', 'Deepak Chawla', 'Rishabh Tiwari', 'Cameron Blake'],
-    },
-    target: 28,
-  });
+  );
 
-  const [matchState, setMatchState] = useState<MatchSnapshotLocal>({
-    runs: 0,
-    wickets: 0,
-    legalBalls: 0,
-    fours: 0,
-    sixes: 0,
-    freeHit: false,
-    strikerIdx: 0,
-    nonStrikerIdx: 1,
-    bowlerIdx: 0,
-    inningsEnded: false,
-    won: false,
-    resultSummary: '',
-  });
-  const [wagonSpokes, setWagonSpokes] = useState<WagonSpoke[]>([]);
-  const [ballLog, setBallLog] = useState<BallLogItem[]>([]);
+  const [matchState, setMatchState] = useState<MatchSnapshotLocal>(
+    persisted?.matchState ?? {
+      runs: 0,
+      wickets: 0,
+      legalBalls: 0,
+      fours: 0,
+      sixes: 0,
+      freeHit: false,
+      strikerIdx: 0,
+      nonStrikerIdx: 1,
+      bowlerIdx: 0,
+      inningsEnded: false,
+      won: false,
+      resultSummary: '',
+    },
+  );
+  const [wagonSpokes, setWagonSpokes] = useState<WagonSpoke[]>(persisted?.wagonSpokes ?? []);
+  const [ballLog, setBallLog] = useState<BallLogItem[]>(persisted?.ballLog ?? []);
   const [callout, setCallout] = useState<{ label: string; desc: string; tone: 'gold' | 'crimson' | 'emerald' } | null>(null);
 
   // Batting & Bowling control state
@@ -756,6 +790,56 @@ export function CricketStadium3D({
     return base;
   }, [leagueTeams, auctionSquad, resolvePlayerNames]);
 
+  // Keep myTeamKey and oppTeamKey strictly valid and distinct whenever teamOptions updates
+  useEffect(() => {
+    if (teamOptions.length === 0) return;
+    const validMy = teamOptions.find((t) => t.key === myTeamKey) ?? teamOptions[0];
+    if (validMy.key !== myTeamKey) {
+      setMyTeamKey(validMy.key);
+    }
+    const validOpp =
+      teamOptions.find((t) => t.key === oppTeamKey && t.key !== validMy.key) ??
+      teamOptions.find((t) => t.key !== validMy.key) ??
+      validMy;
+    if (validOpp.key !== oppTeamKey) {
+      setOppTeamKey(validOpp.key);
+    }
+  }, [teamOptions, myTeamKey, oppTeamKey]);
+
+  // Persist ongoing 3D match across tab switches and page refreshes
+  useEffect(() => {
+    try {
+      const payload: Persisted3DState = {
+        selectedLeagueId,
+        playMode,
+        oversLimit,
+        pitchType,
+        difficulty,
+        myTeamKey,
+        oppTeamKey,
+        activeConfig,
+        matchState,
+        wagonSpokes: wagonSpokes.slice(-80),
+        ballLog: ballLog.slice(-80),
+      };
+      window.localStorage.setItem(STORAGE_KEY_3D_MATCH, JSON.stringify(payload));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [
+    selectedLeagueId,
+    playMode,
+    oversLimit,
+    pitchType,
+    difficulty,
+    myTeamKey,
+    oppTeamKey,
+    activeConfig,
+    matchState,
+    wagonSpokes,
+    ballLog,
+  ]);
+
   // Auto-select imported auction squad if provided
   useEffect(() => {
     if (auctionSquad) {
@@ -934,13 +1018,15 @@ export function CricketStadium3D({
       const userIsBatting = cfg.mode === 'bat_chase';
       if (battingWon) {
         won = userIsBatting;
-        resultSummary = `${cfg.battingTeam.short} won by ${10 - wickets} wkts`;
+        const wktsLeft = Math.max(0, 10 - wickets);
+        resultSummary = `${cfg.battingTeam.short} won by ${wktsLeft} wkt${wktsLeft === 1 ? '' : 's'}`;
       } else if (runs === cfg.target - 1) {
         won = false;
         resultSummary = `Match Tied (${runs}/${wickets})`;
       } else {
         won = !userIsBatting;
-        resultSummary = `${cfg.bowlingTeam.short} won by ${cfg.target - 1 - runs} runs`;
+        const runMargin = Math.max(0, cfg.target - 1 - runs);
+        resultSummary = `${cfg.bowlingTeam.short} won by ${runMargin} run${runMargin === 1 ? '' : 's'}`;
       }
       playSfx('win');
     }
@@ -1300,7 +1386,7 @@ export function CricketStadium3D({
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
     renderer.setSize(width, height);
     renderer.shadowMap.enabled = !isSoftwareGl;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     mount.innerHTML = '';
     mount.appendChild(renderer.domElement);
 
@@ -2011,7 +2097,14 @@ export function CricketStadium3D({
           <select
             aria-label="My Team"
             value={myTeamKey}
-            onChange={(e) => setMyTeamKey(e.target.value)}
+            onChange={(e) => {
+              const nextMy = e.target.value;
+              if (nextMy === oppTeamKey) {
+                const swap = teamOptions.find((t) => t.key !== nextMy);
+                setOppTeamKey(myTeamKey && myTeamKey !== nextMy ? myTeamKey : (swap?.key ?? ''));
+              }
+              setMyTeamKey(nextMy);
+            }}
             className="h-9 rounded-lg bg-[#110D35] border border-[#312A75] px-2 text-[#FFFDF5] font-semibold min-w-0 lg:max-w-[140px]"
           >
             {teamOptions.map((t) => (
@@ -2026,7 +2119,14 @@ export function CricketStadium3D({
           <select
             aria-label="Opponent Team"
             value={oppTeamKey}
-            onChange={(e) => setOppTeamKey(e.target.value)}
+            onChange={(e) => {
+              const nextOpp = e.target.value;
+              if (nextOpp === myTeamKey) {
+                const swap = teamOptions.find((t) => t.key !== nextOpp);
+                setMyTeamKey(oppTeamKey && oppTeamKey !== nextOpp ? oppTeamKey : (swap?.key ?? ''));
+              }
+              setOppTeamKey(nextOpp);
+            }}
             className="h-9 rounded-lg bg-[#110D35] border border-[#312A75] px-2 text-[#FFFDF5] font-semibold min-w-0 lg:max-w-[140px]"
           >
             {teamOptions.map((t) => (
@@ -2135,9 +2235,13 @@ export function CricketStadium3D({
               </div>
               <div className="border-l border-[#312A75] pl-3 font-mono text-[10px] sm:text-[11px] leading-snug">
                 <div className="text-[#DCF29B] font-bold">TGT {activeConfig.target}</div>
-                <div className="text-[#DDD6FE]">
-                  Need {runsNeeded} off {ballsLeft}b
-                </div>
+                {matchState.inningsEnded ? (
+                  <div className="text-[#F5D565] font-bold">{matchState.resultSummary || 'Innings Complete'}</div>
+                ) : (
+                  <div className="text-[#DDD6FE]">
+                    Need {runsNeeded} run{runsNeeded === 1 ? '' : 's'} off {ballsLeft}b
+                  </div>
+                )}
               </div>
             </div>
 

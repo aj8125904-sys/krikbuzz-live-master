@@ -170,7 +170,7 @@ export async function ensurePlayersAndAuctionSeeded(): Promise<void> {
         status: 'live',
         currentBidLakhs: 0,
         minIncrementLakhs: cfg.minIncrementLakhs,
-        timerEndsAt: new Date(Date.now() + 45_000),
+        timerEndsAt: null,
       });
 
       await db.insert(auctionTeams).values(
@@ -219,7 +219,7 @@ export async function ensurePlayersAndAuctionSeeded(): Promise<void> {
             currentPlayerId: first.id,
             currentBidLakhs: first.basePriceLakhs,
             currentBidderTeamId: null,
-            timerEndsAt: new Date(Date.now() + 45_000),
+            timerEndsAt: null,
           })
           .where(eq(auctionRooms.id, cfg.id));
       }
@@ -276,6 +276,18 @@ export async function ensurePlayersAndAuctionSeeded(): Promise<void> {
         }
       }
     }
+  }
+
+  // Keep auction_players role, bowlingStyle, and categorySet strictly aligned with players catalog
+  for (const p of SEED_PLAYERS_CATALOG) {
+    await db
+      .update(auctionPlayers)
+      .set({
+        role: p.role,
+        bowlingStyle: p.bowlingStyle,
+        categorySet: classifyAuctionSet(p),
+      })
+      .where(eq(auctionPlayers.playerRefId, p.id));
   }
 
   auctionSeeded = true;
@@ -411,7 +423,12 @@ export async function getAuctionRoomState(roomId = DEFAULT_AUCTION_ROOM_ID): Pro
     currentBidLakhs: room.currentBidLakhs,
     currentBidderTeamId: room.currentBidderTeamId,
     minIncrementLakhs: dynamicIncrement,
-    timerEndsAt: room.timerEndsAt ? room.timerEndsAt.toISOString() : null,
+    timerEndsAt:
+      room.status === 'live' && !room.currentBidderTeamId
+        ? null
+        : room.timerEndsAt
+          ? room.timerEndsAt.toISOString()
+          : null,
     teams,
     players: mappedPlayers,
     recentBids,
@@ -646,7 +663,7 @@ export async function runAuctionHammerAction(
           currentBidLakhs: first?.basePriceLakhs ?? 0,
           currentBidderTeamId: null,
           minIncrementLakhs: getAuctionIncrement(first?.basePriceLakhs ?? 100),
-          timerEndsAt: new Date(Date.now() + 45_000),
+          timerEndsAt: null,
           updatedAt: new Date(),
         })
         .where(eq(auctionRooms.id, roomId));
@@ -679,7 +696,7 @@ export async function runAuctionHammerAction(
             currentBidLakhs: first.basePriceLakhs,
             currentBidderTeamId: null,
             minIncrementLakhs: getAuctionIncrement(first.basePriceLakhs),
-            timerEndsAt: new Date(Date.now() + 45_000),
+            timerEndsAt: null,
             updatedAt: new Date(),
           })
           .where(eq(auctionRooms.id, roomId));
@@ -746,7 +763,7 @@ export async function runAuctionHammerAction(
           currentBidLakhs: nextLot.basePriceLakhs,
           currentBidderTeamId: null,
           minIncrementLakhs: getAuctionIncrement(nextLot.basePriceLakhs),
-          timerEndsAt: new Date(Date.now() + 45_000),
+          timerEndsAt: null,
           updatedAt: new Date(),
         })
         .where(eq(auctionRooms.id, roomId));

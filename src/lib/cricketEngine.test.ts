@@ -187,3 +187,24 @@ test('buildOverSummaries tracks cumulative runs and labels cleanly', () => {
   assert.equal(summaries[0].wickets, 1);
   assert.deepEqual(summaries[0].balls, ['4', 'W']);
 });
+
+test('completed defending victory zeroes runsNeeded and ballsRemaining and uses singular run', () => {
+  let state = makeTestState(1);
+  for (let i = 1; i <= 6; i++) {
+    state = applyBallDelivery(state, { eventId: `def1-${i}`, seq: i, runsOffBat: 1 }).state;
+  }
+  assert.equal(state.target, 7);
+  // Chasing side finishes on 5/0 -> loses by 1 run
+  state = applyBallDelivery(state, { eventId: 'def2-1', seq: 7, runsOffBat: 4 }).state;
+  state = applyBallDelivery(state, { eventId: 'def2-2', seq: 8, runsOffBat: 1 }).state;
+  for (let i = 3; i <= 5; i++) {
+    state = applyBallDelivery(state, { eventId: `def2-${i}`, seq: 6 + i, runsOffBat: 0 }).state;
+  }
+  const last = applyBallDelivery(state, { eventId: 'def2-6', seq: 12, runsOffBat: 0 });
+  assert.equal(last.matchCompleted, true);
+  assert.equal(last.state.status, 'completed');
+  assert.equal(last.state.runsNeeded, 0);
+  assert.equal(last.state.ballsRemaining, 0);
+  assert.equal(last.state.requiredRunRate, 0);
+  assert.match(last.state.resultSummary, /IND-A won by 1 run$/);
+});

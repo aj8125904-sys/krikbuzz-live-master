@@ -1,4 +1,5 @@
 import { Moon, Sun, X } from 'lucide-react';
+import { useDialogA11y } from '../hooks/useDialogA11y';
 import type { UserProfile } from '../shared/types';
 
 export type AppViewName = 'home' | 'live' | 'game' | 'auction' | 'fixtures' | 'rankings' | 'admin';
@@ -34,19 +35,23 @@ export function MoodIndigoMenu({
   onToggleTheme,
   onOpenAuth,
 }: MoodIndigoMenuProps) {
+  const dialogRef = useDialogA11y(open, onClose);
   if (!open) return null;
 
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-label="Site navigation menu"
-      className="fixed inset-0 z-50 bg-[#161242]/98 backdrop-blur-lg flex flex-col justify-between p-6 sm:p-10 animate-fade-slide overflow-y-auto"
+      className="fixed inset-0 z-50 bg-[#161242]/98 backdrop-blur-lg flex flex-col justify-between p-6 sm:p-10 animate-fade-slide overflow-y-auto outline-none"
     >
       {/* Top Bar */}
       <div className="max-w-5xl mx-auto w-full flex items-center justify-between">
         <button
           type="button"
+          data-dialog-initial-focus
           onClick={onClose}
           aria-label="Close navigation menu"
           className="w-11 h-11 rounded-full border-2 border-[#F5D565]/60 text-[#F5D565] hover:bg-[#F5D565] hover:text-[#161242] flex items-center justify-center transition-colors cursor-pointer"

@@ -707,9 +707,9 @@ export function applyBallDelivery(
       } else {
         const runMargin = target - 1 - inn.runs;
         nextState.resultSummary = `${nextState.innings[0].battingTeamShort} won by ${runMargin} run${runMargin === 1 ? '' : 's'}`;
-        nextState.runsNeeded = runMargin + 1;
+        nextState.runsNeeded = 0;
       }
-      nextState.ballsRemaining = Math.max(0, maxLegalBalls - inn.legalBalls);
+      nextState.ballsRemaining = 0;
       nextState.requiredRunRate = 0;
     }
   } else if (inn.inningsNumber === 2 && nextState.target !== null) {

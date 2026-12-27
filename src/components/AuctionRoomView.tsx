@@ -225,10 +225,14 @@ export function AuctionRoomView({ user, onRequestSignIn, onLaunchAuctionSquad }:
     };
   }, [roomId, playSfx, loadRooms]);
 
+  const awaitingFirstBid = Boolean(
+    auction && auction.status === 'live' && auction.currentPlayerId && !auction.currentBidderTeamId,
+  );
+
   // Countdown ticker derived from server timerEndsAt
   useEffect(() => {
     const tick = () => {
-      if (!auction?.timerEndsAt || auction.status !== 'live') {
+      if (!auction?.timerEndsAt || auction.status !== 'live' || awaitingFirstBid) {
         setSecondsLeft(0);
         return;
       }
@@ -242,7 +246,7 @@ export function AuctionRoomView({ user, onRequestSignIn, onLaunchAuctionSquad }:
     tick();
     const id = window.setInterval(tick, 400);
     return () => window.clearInterval(id);
-  }, [auction?.timerEndsAt, auction?.status, playSfx]);
+  }, [auction?.timerEndsAt, auction?.status, awaitingFirstBid, playSfx]);
 
   const currentLot = useMemo(
     () => auction?.players.find((p) => p.id === auction.currentPlayerId) ?? null,
@@ -571,13 +575,16 @@ export function AuctionRoomView({ user, onRequestSignIn, onLaunchAuctionSquad }:
                       Base {formatLakhs(currentLot.basePriceLakhs)}
                     </span>
                     <span
-                      className={`font-poster text-xl px-3.5 py-1 rounded-full tabular-nums border-2 ${
-                        secondsLeft <= 6 && secondsLeft > 0
-                          ? 'bg-[#E11D48] border-[#F5D565] text-[#FFFDF5]'
-                          : 'bg-[#161242] border-[#F5D565]/40 text-[#F5D565]'
+                      title={awaitingFirstBid ? 'Countdown starts once the first bid is placed' : undefined}
+                      className={`font-poster text-lg sm:text-xl px-3.5 py-1 rounded-full tabular-nums border-2 whitespace-nowrap ${
+                        awaitingFirstBid
+                          ? 'bg-[#10B981]/20 border-[#10B981]/70 text-[#DCF29B]'
+                          : secondsLeft <= 6 && secondsLeft > 0
+                            ? 'bg-[#E11D48] border-[#F5D565] text-[#FFFDF5]'
+                            : 'bg-[#161242] border-[#F5D565]/40 text-[#F5D565]'
                       }`}
                     >
-                      {secondsLeft}s
+                      {awaitingFirstBid ? 'OPEN' : auction.status === 'paused' ? 'PAUSED' : `${secondsLeft}s`}
                     </span>
                   </div>
                 </div>
@@ -586,11 +593,24 @@ export function AuctionRoomView({ user, onRequestSignIn, onLaunchAuctionSquad }:
                 <div className="h-1.5 w-full rounded-full bg-[#110D35] overflow-hidden">
                   <div
                     className={`h-full transition-all duration-300 ${
-                      secondsLeft <= 6 ? 'bg-[#E11D48]' : 'bg-[#F5D565]'
+                      awaitingFirstBid
+                        ? 'bg-[#10B981]/75'
+                        : secondsLeft <= 6
+                          ? 'bg-[#E11D48]'
+                          : 'bg-[#F5D565]'
                     }`}
-                    style={{ width: `${Math.min(100, (secondsLeft / 45) * 100)}%` }}
+                    style={{
+                      width: awaitingFirstBid
+                        ? '100%'
+                        : `${Math.min(100, (secondsLeft / 28) * 100)}%`,
+                    }}
                   />
                 </div>
+                {awaitingFirstBid && (
+                  <p className="text-[11px] font-mono text-[#DCF29B]/90">
+                    Waiting for opening bid · 28s hammer timer starts on the first paddle raise
+                  </p>
+                )}
 
                 <div className="grid grid-cols-1 sm:grid-cols-12 gap-5 items-center">
                   <div className="sm:col-span-7 space-y-2">

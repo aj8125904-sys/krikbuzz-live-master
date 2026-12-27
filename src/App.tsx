@@ -24,13 +24,35 @@ import { signOutFirebase } from './lib/firebase';
 import type {
   MatchListItem,
   MatchSnapshotState,
-  RankingPlayerRow,
-  RankingTeamRow,
+  RankingsPayload,
   UserProfile,
 } from './shared/types';
 
+function parseRouteFromLocation(): { view: AppViewName; matchId: string } {
+  if (typeof window === 'undefined') return { view: 'home', matchId: 'demo' };
+  const path = window.location.pathname.replace(/\/+$/, '') || '/';
+  if (path === '/live') return { view: 'live', matchId: 'demo' };
+  if (path.startsWith('/live/')) {
+    const id = decodeURIComponent(path.slice('/live/'.length)).trim();
+    return { view: 'live', matchId: id || 'demo' };
+  }
+  if (path === '/game') return { view: 'game', matchId: 'demo' };
+  if (path === '/auction') return { view: 'auction', matchId: 'demo' };
+  if (path === '/fixtures') return { view: 'fixtures', matchId: 'demo' };
+  if (path === '/rankings') return { view: 'rankings', matchId: 'demo' };
+  if (path === '/admin') return { view: 'admin', matchId: 'demo' };
+  return { view: 'home', matchId: 'demo' };
+}
+
+function buildPathForRoute(view: AppViewName, matchId: string): string {
+  if (view === 'home') return '/';
+  if (view === 'live') return matchId && matchId !== 'demo' ? `/live/${encodeURIComponent(matchId)}` : '/live';
+  return `/${view}`;
+}
+
 export default function App() {
-  const [view, setView] = useState<AppViewName>('home');
+  const initialRoute = parseRouteFromLocation();
+  const [view, setView] = useState<AppViewName>(initialRoute.view);
   const [menuOpen, setMenuOpen] = useState(false);
   const [showSplash, setShowSplash] = useState<boolean>(() => {
     try {
@@ -39,14 +61,9 @@ export default function App() {
       return false;
     }
   });
-  const [activeMatchId, setActiveMatchId] = useState<string>('demo');
+  const [activeMatchId, setActiveMatchId] = useState<string>(initialRoute.matchId);
   const [matches, setMatches] = useState<MatchListItem[]>([]);
-  const [rankings, setRankings] = useState<{
-    sourceLabel: string;
-    teams: Record<'T20' | 'ODI' | 'Test', RankingTeamRow[]>;
-    batters: RankingPlayerRow[];
-    bowlers: RankingPlayerRow[];
-  } | null>(null);
+  const [rankings, setRankings] = useState<RankingsPayload | null>(null);
   const [user, setUser] = useState<UserProfile | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
   const [shareSnapshot, setShareSnapshot] = useState<MatchSnapshotState | null>(null);
@@ -123,10 +140,31 @@ export default function App() {
       .then(setRankings)
       .catch(() => undefined);
 
+    // Restore authenticated session (email or Google) from secure HttpOnly cookie on reload
+    void api
+      .session()
+      .then((res) => {
+        if (res?.user) setUser(res.user);
+      })
+      .catch(() => {
+        // guest user or expired session
+      });
+
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('/sw.js').catch(() => undefined);
     }
   }, [loadMatches]);
+
+  // Sync browser Back / Forward buttons with SPA view state
+  useEffect(() => {
+    const onPopState = () => {
+      const next = parseRouteFromLocation();
+      setView(next.view);
+      setActiveMatchId(next.matchId);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
 
   useEffect(() => {
     if (view === 'live') return;
@@ -139,11 +177,19 @@ export default function App() {
   const handleOpenMatch = (matchId: string) => {
     setActiveMatchId(matchId);
     setView('live');
+    const targetPath = buildPathForRoute('live', matchId);
+    if (window.location.pathname !== targetPath) {
+      window.history.pushState({ view: 'live', matchId }, '', targetPath);
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleNavigate = (nextView: AppViewName) => {
     setView(nextView);
+    const targetPath = buildPathForRoute(nextView, activeMatchId);
+    if (window.location.pathname !== targetPath) {
+      window.history.pushState({ view: nextView, matchId: activeMatchId }, '', targetPath);
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -156,6 +202,11 @@ export default function App() {
   const handleSignOut = async () => {
     setAuthToken(null);
     setUser(null);
+    try {
+      await api.logout();
+    } catch {
+      // ignore
+    }
     try {
       await signOutFirebase();
     } catch {
@@ -173,21 +224,21 @@ export default function App() {
 
       {/* Mood Indigo Signature Top Header */}
       <header className="sticky top-0 z-40 border-b border-[#19144A]/12 dark:border-[#F5D565]/25 bg-[#FFFDF5]/95 dark:bg-[#161242]/95 backdrop-blur-md">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 shrink-0">
+        <div className="max-w-7xl mx-auto px-2.5 sm:px-6 h-14 flex items-center justify-between gap-2 sm:gap-4">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0 shrink">
             <button
               type="button"
               onClick={() => setMenuOpen(true)}
               aria-label="Open navigation menu"
-              className="w-9 h-9 rounded-lg border-2 border-[#19144A]/20 dark:border-[#F5D565]/50 text-[#19144A] dark:text-[#F5D565] hover:bg-[#F5D565] hover:text-[#161242] flex items-center justify-center transition-colors cursor-pointer"
+              className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg border-2 border-[#19144A]/20 dark:border-[#F5D565]/50 text-[#19144A] dark:text-[#F5D565] hover:bg-[#F5D565] hover:text-[#161242] flex items-center justify-center transition-colors cursor-pointer shrink-0"
             >
-              <Menu className="w-5 h-5" />
+              <Menu className="w-4 h-4 sm:w-5 sm:h-5" />
             </button>
 
             <button
               type="button"
               onClick={() => handleNavigate('home')}
-              className="font-poster text-lg sm:text-xl tracking-wider text-[#19144A] dark:text-[#FFFDF5] whitespace-nowrap shrink-0 cursor-pointer"
+              className="font-poster text-sm sm:text-xl tracking-wide sm:tracking-wider text-[#19144A] dark:text-[#FFFDF5] whitespace-nowrap truncate cursor-pointer"
             >
               KRIKBUZZ <span className="text-[#E11D48] dark:text-[#F5D565]">LIVE</span>
             </button>
@@ -220,23 +271,24 @@ export default function App() {
             ))}
           </nav>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {user ? (
               <button
                 type="button"
                 onClick={handleSignOut}
-                className="h-9 px-3.5 rounded-full border-2 border-[#19144A]/20 dark:border-[#F5D565]/45 text-xs font-bold text-[#19144A] dark:text-[#F5D565] hover:bg-[#F5D565]/15 flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                className="h-8 sm:h-9 px-2.5 sm:px-3.5 rounded-full border-2 border-[#19144A]/20 dark:border-[#F5D565]/45 text-[11px] sm:text-xs font-bold text-[#19144A] dark:text-[#F5D565] hover:bg-[#F5D565]/15 flex items-center gap-1 sm:gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
               >
-                <span className="max-w-[96px] truncate">{user.name}</span>
-                <LogOut className="w-3.5 h-3.5" />
+                <span className="max-w-[72px] sm:max-w-[96px] truncate">{user.name}</span>
+                <LogOut className="w-3.5 h-3.5 shrink-0" />
               </button>
             ) : (
               <button
                 type="button"
                 onClick={() => setAuthOpen(true)}
-                className="mi-btn-gold h-9 px-4 rounded-full font-display font-extrabold text-sm tracking-wide whitespace-nowrap shrink-0 cursor-pointer"
+                className="mi-btn-gold h-8 sm:h-9 px-2.5 sm:px-4 rounded-full font-display font-extrabold text-[11px] sm:text-sm tracking-wide whitespace-nowrap shrink-0 cursor-pointer"
               >
-                REGISTER / LOGIN
+                <span className="sm:hidden">LOGIN</span>
+                <span className="hidden sm:inline">REGISTER / LOGIN</span>
               </button>
             )}
           </div>
@@ -334,7 +386,7 @@ export default function App() {
             onRequestSignIn={() => setAuthOpen(true)}
             onLaunchAuctionSquad={(payload) => {
               setAuctionSquad(payload);
-              setView('game');
+              handleNavigate('game');
             }}
           />
         )}
@@ -345,6 +397,7 @@ export default function App() {
             matches={matches}
             rankings={rankings}
             onOpenMatch={handleOpenMatch}
+            onPlay3D={() => handleNavigate('game')}
           />
         )}
 

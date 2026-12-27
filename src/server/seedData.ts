@@ -162,8 +162,8 @@ export const SAMPLE_FIXTURES = [
 export const SAMPLE_RANKINGS: {
   sourceLabel: string;
   teams: Record<'T20' | 'ODI' | 'Test', RankingTeamRow[]>;
-  batters: RankingPlayerRow[];
-  bowlers: RankingPlayerRow[];
+  batters: Record<'T20' | 'ODI' | 'Test', RankingPlayerRow[]>;
+  bowlers: Record<'T20' | 'ODI' | 'Test', RankingPlayerRow[]>;
 } = {
   sourceLabel: 'Sample Rankings (Illustrative)',
   teams: {
@@ -190,18 +190,50 @@ export const SAMPLE_RANKINGS: {
       { rank: 5, team: 'New Zealand', shortCode: 'NZ', matches: 27, points: 2700, rating: 100 },
     ],
   },
-  batters: [
-    { rank: 1, name: 'Aarav Sharma', team: 'MUM', role: 'Opening Batter', rating: 884 },
-    { rank: 2, name: 'Siddharth Reddy', team: 'BLR', role: 'Top-Order Batter', rating: 862 },
-    { rank: 3, name: 'Ishaan Verma', team: 'MUM', role: 'Batter', rating: 839 },
-    { rank: 4, name: 'Vikram Shetty', team: 'BLR', role: 'Finisher', rating: 814 },
-    { rank: 5, name: 'Rohan Kulkarni', team: 'MUM', role: 'All-Rounder', rating: 798 },
-  ],
-  bowlers: [
-    { rank: 1, name: 'Arjun Menon', team: 'MUM', role: 'Fast Bowler', rating: 791 },
-    { rank: 2, name: 'Harpreet Singh', team: 'BLR', role: 'Left-Arm Pace', rating: 774 },
-    { rank: 3, name: 'Zoyaib Khan', team: 'BLR', role: 'Leg Spinner', rating: 760 },
-    { rank: 4, name: 'Pranav Iyer', team: 'MUM', role: 'Off Spinner', rating: 742 },
-    { rank: 5, name: 'Deepak Chawla', team: 'BLR', role: 'Medium Pace', rating: 725 },
-  ],
+  batters: {
+    T20: [
+      { rank: 1, name: 'Aarav Sharma', team: 'MUM', role: 'Opening Batter', rating: 884 },
+      { rank: 2, name: 'Siddharth Reddy', team: 'BLR', role: 'Top-Order Batter', rating: 862 },
+      { rank: 3, name: 'Ishaan Verma', team: 'MUM', role: 'Batter', rating: 839 },
+      { rank: 4, name: 'Vikram Shetty', team: 'BLR', role: 'Wicketkeeper', rating: 814 },
+      { rank: 5, name: 'Rohan Kulkarni', team: 'MUM', role: 'All-Rounder', rating: 798 },
+    ],
+    ODI: [
+      { rank: 1, name: 'Siddharth Reddy', team: 'BLR', role: 'Top-Order Batter', rating: 848 },
+      { rank: 2, name: 'Kane Henderson', team: 'NZ', role: 'Batter', rating: 831 },
+      { rank: 3, name: 'Aarav Sharma', team: 'MUM', role: 'Opening Batter', rating: 819 },
+      { rank: 4, name: 'Fawad Malik', team: 'PAK', role: 'Batter', rating: 804 },
+      { rank: 5, name: 'Liam Hartley', team: 'ENG', role: 'Wicketkeeper', rating: 786 },
+    ],
+    Test: [
+      { rank: 1, name: 'Kane Henderson', team: 'NZ', role: 'Batter', rating: 879 },
+      { rank: 2, name: 'Harry Brooks', team: 'ENG', role: 'Batter', rating: 856 },
+      { rank: 3, name: 'Aarav Sharma', team: 'MUM', role: 'Opening Batter', rating: 841 },
+      { rank: 4, name: 'Yashwant Gill', team: 'MUM', role: 'Batter', rating: 818 },
+      { rank: 5, name: 'Ben Whitaker', team: 'ENG', role: 'All-Rounder', rating: 795 },
+    ],
+  },
+  bowlers: {
+    T20: [
+      { rank: 1, name: 'Arjun Menon', team: 'MUM', role: 'Fast Bowler', rating: 791 },
+      { rank: 2, name: 'Harpreet Singh', team: 'BLR', role: 'Left-Arm Pace', rating: 774 },
+      { rank: 3, name: 'Zoyaib Khan', team: 'BLR', role: 'Leg Spinner', rating: 760 },
+      { rank: 4, name: 'Pranav Iyer', team: 'MUM', role: 'Off Spinner', rating: 742 },
+      { rank: 5, name: 'Deepak Chawla', team: 'BLR', role: 'Medium Pace', rating: 725 },
+    ],
+    ODI: [
+      { rank: 1, name: 'Pat Hayes', team: 'AUS', role: 'Fast Bowler', rating: 768 },
+      { rank: 2, name: 'Trent Walker', team: 'NZ', role: 'Left-Arm Pace', rating: 752 },
+      { rank: 3, name: 'Arjun Menon', team: 'MUM', role: 'Fast Bowler', rating: 741 },
+      { rank: 4, name: 'Kuldeep Sain', team: 'DEL', role: 'Wrist Spinner', rating: 729 },
+      { rank: 5, name: 'Shaheen Afridi-X', team: 'PAK', role: 'Left-Arm Pace', rating: 714 },
+    ],
+    Test: [
+      { rank: 1, name: 'Pat Hayes', team: 'AUS', role: 'Fast Bowler', rating: 862 },
+      { rank: 2, name: 'Kagiso Mokoena', team: 'SA', role: 'Fast Bowler', rating: 845 },
+      { rank: 3, name: 'Ravindra Jadeja-X', team: 'CSK', role: 'All-Rounder', rating: 834 },
+      { rank: 4, name: 'Mitchell Cole', team: 'AUS', role: 'Left-Arm Pace', rating: 809 },
+      { rank: 5, name: 'Arjun Menon', team: 'MUM', role: 'Fast Bowler', rating: 797 },
+    ],
+  },
 };
