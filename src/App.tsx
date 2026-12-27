@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Gamepad2,
   Gavel,
@@ -124,17 +124,37 @@ export default function App() {
       .catch(() => undefined);
   }, [user]);
 
-  const loadMatches = useCallback(async () => {
+  const matchesInFlightRef = useRef(false);
+  const matchesBackoffMsRef = useRef(0);
+  const matchesNextAllowedAtRef = useRef(0);
+
+  const loadMatches = useCallback(async (opts?: { force?: boolean }) => {
+    if (matchesInFlightRef.current) return;
+    if (!opts?.force && Date.now() < matchesNextAllowedAtRef.current) return;
+    matchesInFlightRef.current = true;
     try {
       const res = await api.listMatches();
       setMatches(res.matches);
+      matchesBackoffMsRef.current = 0;
+      matchesNextAllowedAtRef.current = 0;
     } catch (err) {
-      console.error('Failed to load matches:', err);
+      const apiErr = err as Error & { status?: number; retryAfterMs?: number };
+      if (apiErr?.status === 429) {
+        const nextBackoff =
+          apiErr.retryAfterMs ??
+          (matchesBackoffMsRef.current > 0 ? Math.min(60_000, matchesBackoffMsRef.current * 2) : 15_000);
+        matchesBackoffMsRef.current = nextBackoff;
+        matchesNextAllowedAtRef.current = Date.now() + nextBackoff;
+      } else {
+        console.error('Failed to load matches:', err);
+      }
+    } finally {
+      matchesInFlightRef.current = false;
     }
   }, []);
 
   useEffect(() => {
-    void loadMatches();
+    void loadMatches({ force: true });
     void api
       .rankings()
       .then(setRankings)
@@ -168,10 +188,19 @@ export default function App() {
 
   useEffect(() => {
     if (view === 'live') return;
+    const intervalMs = view === 'game' || view === 'auction' || view === 'admin' ? 30_000 : 15_000;
     const timer = setInterval(() => {
+      if (document.hidden) return;
       void loadMatches();
-    }, 6000);
-    return () => clearInterval(timer);
+    }, intervalMs);
+    const onVisibility = () => {
+      if (!document.hidden) void loadMatches();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
   }, [view, loadMatches]);
 
   const handleOpenMatch = (matchId: string) => {

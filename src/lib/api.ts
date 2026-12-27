@@ -40,10 +40,25 @@ async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(path, { ...init, headers, credentials: 'include' });
   const data = (await res.json().catch(() => ({}))) as T & { error?: string };
   if (!res.ok) {
+    const retryAfterHeader = res.headers.get('retry-after');
+    let retryAfterMs: number | undefined;
+    if (retryAfterHeader) {
+      const asSeconds = Number(retryAfterHeader);
+      if (Number.isFinite(asSeconds) && asSeconds > 0) {
+        retryAfterMs = Math.round(asSeconds * 1000);
+      } else {
+        const asDate = Date.parse(retryAfterHeader);
+        if (Number.isFinite(asDate) && asDate > Date.now()) {
+          retryAfterMs = asDate - Date.now();
+        }
+      }
+    }
     const err = new Error(data?.error || `Request failed (${res.status})`) as Error & {
       status?: number;
+      retryAfterMs?: number;
     };
     err.status = res.status;
+    if (retryAfterMs !== undefined) err.retryAfterMs = retryAfterMs;
     throw err;
   }
   return data;

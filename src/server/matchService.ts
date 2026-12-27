@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { and, asc, desc, eq, gt, isNotNull, sql } from 'drizzle-orm';
-import { db } from '../db/index.ts';
+import { db, isTransientDbError, withDbRetry } from '../db/index.ts';
 import {
   auditLogs,
   ballEvents,
@@ -270,8 +270,12 @@ export async function ensureSeeded(): Promise<void> {
 
 export async function listMatches(): Promise<MatchListItem[]> {
   await ensureSeeded();
-  const rows = await db.select().from(matches).orderBy(asc(matches.scheduledAt));
-  const snaps = await db.select().from(matchSnapshots);
+  const [rows, snaps] = await withDbRetry(() =>
+    Promise.all([
+      db.select().from(matches).orderBy(asc(matches.scheduledAt)),
+      db.select().from(matchSnapshots),
+    ]),
+  );
   const snapMap = new Map<string, MatchSnapshotState>();
   for (const s of snaps) {
     snapMap.set(s.matchId, s.stateJson as MatchSnapshotState);
@@ -310,11 +314,13 @@ export async function listMatches(): Promise<MatchListItem[]> {
 
 export async function getMatchSnapshot(matchId: string): Promise<MatchSnapshotState | null> {
   await ensureSeeded();
-  const [snap] = await db
-    .select()
-    .from(matchSnapshots)
-    .where(eq(matchSnapshots.matchId, matchId))
-    .limit(1);
+  const [snap] = await withDbRetry(() =>
+    db
+      .select()
+      .from(matchSnapshots)
+      .where(eq(matchSnapshots.matchId, matchId))
+      .limit(1),
+  );
   return snap ? (snap.stateJson as MatchSnapshotState) : null;
 }
 
@@ -880,14 +886,14 @@ class DemoMatchSimulator {
     this.emitStatus();
   }
 
-  async stepOnce(): Promise<{ ball: BallRecord; snapshot: MatchSnapshotState } | null> {
-    const snap = await getMatchSnapshot(DEMO_MATCH_ID);
+  async stepOnce(knownSnap?: MatchSnapshotState | null): Promise<{ ball: BallRecord; snapshot: MatchSnapshotState } | null> {
+    const snap = knownSnap === undefined ? await getMatchSnapshot(DEMO_MATCH_ID) : knownSnap;
     if (snap?.status === 'completed') {
       await resetDemoMatch();
       return null;
     }
     const delivery = pickSimulatedDelivery();
-    const res = await recordBallDelivery(DEMO_MATCH_ID, delivery);
+    const res = await withDbRetry(() => recordBallDelivery(DEMO_MATCH_ID, delivery));
     if (res) {
       this.ticksExecuted += 1;
       this.lastTickAt = new Date().toISOString();
@@ -922,9 +928,13 @@ class DemoMatchSimulator {
             }
             return;
           }
-          await this.stepOnce();
+          await this.stepOnce(snap);
         } catch (err) {
-          console.error('Demo simulator tick error:', err);
+          if (isTransientDbError(err)) {
+            console.warn('Demo simulator skipped tick due to transient SQL disconnect; will retry automatically.');
+          } else {
+            console.error('Demo simulator tick error:', err);
+          }
         } finally {
           this.ticking = false;
         }
