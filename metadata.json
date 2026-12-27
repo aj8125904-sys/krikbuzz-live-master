@@ -1,0 +1,6 @@
+{
+  "name": "Krikbuzz Live",
+  "description": "Real-time cricket match centre with deterministic ball-by-ball scoring, WebSocket replay, grounded Gemini AI commentary, predictions, fan chat, and admin simulator controls.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
